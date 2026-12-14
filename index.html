@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instrument Booking — Huang Lab</title>
+
+<!-- Supabase connection details live in config.js, next to this file. -->
+<script src="config.js"></script>
+
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+ --gr:#F6F8F9;--pn:#fff;--rs:#FAFCFD;--ink:#0F1620;--ink2:#3B4753;--mu:#6A7783;
+ --ln:#DDE4E9;--lns:#EBEFF3;--sh:0 1px 2px rgba(15,22,32,.05),0 10px 26px -20px rgba(15,22,32,.4);
+ --synthesis:#B4531F;--processing:#7A6A55;--colloid:#2A7F8C;--optical:#00926F;--stimulus:#7C4DBC;
+ --t1:#3F7A5E;--t2:#A9761C;--t3:#B33A3A;--t4:#5B4BAA;
+ --hz:#B33A3A;--hzbg:#FDF4F4;--go:#00926F;--warn:#A9761C;
+ --serif:Georgia,"Iowan Old Style",Palatino,serif;
+ --sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+ --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+ --gr:#0D1217;--pn:#151C24;--rs:#1B242E;--ink:#E8EDF2;--ink2:#B6C1CC;--mu:#82909E;
+ --ln:#252F3A;--lns:#1C242D;--sh:0 1px 2px rgba(0,0,0,.45),0 12px 32px -22px #000;
+ --synthesis:#E08A52;--processing:#B5A386;--colloid:#5FB8C4;--optical:#3FC9A2;--stimulus:#B08CE8;
+ --t1:#63B891;--t2:#DDA845;--t3:#F0767A;--t4:#9A8AE0;
+ --hz:#F0767A;--hzbg:#241A1C;--go:#3FC9A2;--warn:#DDA845;}}
+html,body{margin:0;background:var(--gr);color:var(--ink);font-family:var(--sans);font-size:15px;
+ line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:30px 20px 90px;display:flex;flex-direction:column;gap:22px}
+h1{font-family:var(--serif);font-size:clamp(25px,3.6vw,36px);margin:0;letter-spacing:-.015em}
+h2{font-family:var(--serif);font-size:19px;margin:0}
+h3{font-size:15.5px;font-weight:670;margin:0}
+p{margin:0}
+.eyebrow{font-size:11px;font-weight:660;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+header{display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--ln);padding-bottom:16px}
+.bar{position:sticky;top:0;z-index:20;background:var(--gr);border-bottom:1px solid var(--ln);
+ padding:11px 0;display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;font-size:13px}
+input,select{padding:7px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--ink)}
+input[type=search]{min-width:190px}
+button{cursor:pointer;border-radius:8px;border:1px solid var(--ln);background:var(--pn);
+ color:var(--ink);padding:7px 12px}
+button.pri{background:var(--go);border-color:var(--go);color:#fff;font-weight:620}
+button.sm{padding:3px 9px;font-size:11.5px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.sp{margin-left:auto}.msg{font-size:12.5px;color:var(--mu)}
+.stage{display:flex;flex-direction:column;gap:12px}
+.sh{display:flex;align-items:baseline;gap:11px;border-top:3px solid var(--ac);padding-top:9px}
+.sh b{font-family:var(--serif);font-size:17.5px;color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(345px,1fr));gap:13px}
+.card{background:var(--pn);border:1px solid var(--ln);border-left:3px solid var(--ac);
+ border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--sh)}
+.card.hzc{border-left-color:var(--hz)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.kit{font-family:var(--mono);font-size:10.6px;color:var(--mu);word-break:break-word}
+.tier{font-size:10.2px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;
+ padding:3px 8px;border-radius:5px;color:#fff;background:var(--tc)}
+.what{font-size:13.4px}
+.plan{font-size:12.7px;color:var(--ink2);background:var(--rs);border-radius:7px;padding:9px 11px}
+.hazard{display:flex;gap:8px;background:var(--hzbg);border-radius:7px;padding:8px 11px;
+ font-size:12.4px;color:var(--hz);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:11px;color:var(--ink2);background:var(--lns);border-radius:5px;padding:2px 8px}
+.chip.own{background:rgba(0,146,111,.13);color:var(--go);font-weight:640}
+.bk{border-top:1px solid var(--lns);padding-top:9px;display:flex;flex-direction:column;gap:8px}
+.slots{display:flex;flex-direction:column;gap:5px}
+.slot{display:flex;gap:8px;align-items:baseline;font-size:12.4px;padding:5px 8px;border-radius:6px;
+ background:var(--rs)}
+.slot .when{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11.6px;color:var(--ink)}
+.slot .who{color:var(--ink2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.mine{background:rgba(0,146,111,.1)}
+.free{font-size:12.4px;color:var(--mu);font-style:italic}
+.form{display:grid;grid-template-columns:1fr 76px auto;gap:6px;align-items:end}
+.form label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);
+ font-weight:640;display:block;margin-bottom:3px}
+.form input{width:100%}
+.note{font-size:12.2px;padding:7px 10px;border-radius:7px;display:none}
+.note.err{display:block;background:var(--hzbg);color:var(--hz);font-weight:600}
+.note.ok{display:block;background:rgba(0,146,111,.12);color:var(--go);font-weight:600}
+.banner{background:var(--hzbg);color:var(--hz);border:1px solid var(--hz);border-radius:10px;
+ padding:14px 16px;font-size:13.5px}
+.banner code{font-family:var(--mono);font-size:12px}
+.rep{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:15px 17px;
+ display:flex;flex-direction:column;gap:10px;box-shadow:var(--sh)}
+table{border-collapse:collapse;width:100%;font-size:12.8px}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--lns)}
+th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.login{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:20px 22px;
+ max-width:380px;display:flex;flex-direction:column;gap:11px;box-shadow:var(--sh)}
+.login label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);font-weight:640;
+ display:block;margin-bottom:3px}
+.login input{width:100%}
+[hidden]{display:none!important}
+@media (max-width:520px){.form{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+ <p class="eyebrow">NanoBioPhotonics · MSE · University of Toronto</p>
+ <h1>Instrument Booking</h1>
+</header>
+
+<div id="setup" class="banner" hidden>
+ <b>Not connected yet.</b> In the GitHub repository, open <code>config.js</code>, paste your
+ Supabase project URL and publishable key between the quotes, and commit. The page updates within a minute or two.
+</div>
+
+<form id="login" class="login" hidden autocomplete="on">
+ <h2>Lab sign-in</h2>
+ <p class="msg">Use the shared lab account and password.</p>
+ <div><label for="lemail">Lab account</label>
+  <input type="email" id="lemail" autocomplete="username" required></div>
+ <div><label for="lpw">Password</label>
+  <input type="password" id="lpw" autocomplete="current-password" required></div>
+ <button class="pri" type="submit" id="lbtn">Sign in</button>
+ <div class="note" id="lnote"></div>
+</form>
+
+<div id="app" hidden>
+<div class="bar">
+ <input type="text" id="me" placeholder="Your name" aria-label="Your name" style="min-width:150px">
+ <input type="search" id="q" placeholder="Search instrument" aria-label="Search instruments">
+ <button id="clear" type="button">Clear</button>
+ <span class="sp"></span>
+ <button id="repbtn" type="button">Usage report</button>
+ <button id="pwbtn" type="button">Change password</button>
+ <button id="outbtn" type="button">Sign out</button>
+ <span class="msg" id="count"></span>
+</div>
+
+<form class="rep" id="pw" hidden autocomplete="off">
+ <h2>Change the lab password</h2>
+ <p class="msg">Everyone else is signed out straight away and needs the new password.</p>
+ <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:end">
+  <div><label class="msg" for="pw1">New password</label>
+   <input type="password" id="pw1" autocomplete="new-password" minlength="8"></div>
+  <div><label class="msg" for="pw2">Type it again</label>
+   <input type="password" id="pw2" autocomplete="new-password" minlength="8"></div>
+  <button class="pri" id="pwgo" type="submit">Change</button>
+  <span class="sp"></span>
+  <button id="pwclose" type="button">Close</button>
+ </div>
+ <div class="note" id="pwnote"></div>
+</form>
+
+<div class="rep" id="rep" hidden>
+ <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:end">
+  <div><label class="msg" for="rfrom">From</label><input type="date" id="rfrom"></div>
+  <div><label class="msg" for="rto">To</label><input type="date" id="rto"></div>
+  <button class="pri" id="rrun" type="button">Run</button>
+  <button id="rcsv" type="button">Download CSV</button>
+  <span class="sp"></span>
+  <button id="rclose" type="button">Close</button>
+ </div>
+ <div id="repout"></div>
+</div>
+
+<div id="stages"></div>
+</div>
+<p class="msg" id="status">Loading…</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var SUPABASE_URL = window.SUPABASE_URL || "", SUPABASE_KEY = window.SUPABASE_KEY || "";
+var BASE = SUPABASE_URL.replace(/\/+$/, "");
+var API = BASE + "/rest/v1/", AUTH = BASE + "/auth/v1/";
+var $ = function(s){ return document.querySelector(s); };
+var INSTRUMENTS = [], BOOKINGS = [];
+
+/* ---------- shared lab sign-in (Supabase Auth, plain fetch) ----------
+   One account for the whole lab. The session is kept in this browser so
+   people sign in once; tokens are refreshed automatically. */
+var SESSION = null, refreshing = null;
+var NEED_LOGIN = "need-login";
+try { SESSION = JSON.parse(localStorage.getItem("hl-session") || "null"); } catch(e){}
+
+function keepSession(j){
+  SESSION = { access_token: j.access_token, refresh_token: j.refresh_token,
+              expires_at: j.expires_at || Math.floor(Date.now()/1000) + (j.expires_in || 3600) };
+  try { localStorage.setItem("hl-session", JSON.stringify(SESSION)); } catch(e){}
+}
+function dropSession(){
+  SESSION = null;
+  try { localStorage.removeItem("hl-session"); } catch(e){}
+}
+function authCall(path, method, body, withToken){
+  var h = { "apikey": SUPABASE_KEY, "Content-Type": "application/json" };
+  if (withToken && SESSION) h["Authorization"] = "Bearer " + SESSION.access_token;
+  return fetch(AUTH + path, { method: method, headers: h,
+                              body: body ? JSON.stringify(body) : undefined })
+  .then(function(r){
+    return r.text().then(function(t){
+      var j = {}; try { j = t ? JSON.parse(t) : {}; } catch(e){}
+      if (!r.ok){ var err = new Error("auth failed"); err.status = r.status; err.body = j; throw err; }
+      return j;
+    });
+  });
+}
+function refreshSession(){
+  if (!SESSION) return Promise.reject(new Error(NEED_LOGIN));
+  if (!refreshing){
+    refreshing = authCall("token?grant_type=refresh_token", "POST",
+                          { refresh_token: SESSION.refresh_token })
+      .then(keepSession)
+      .catch(function(){ dropSession(); throw new Error(NEED_LOGIN); })
+      .then(function(v){ refreshing = null; return v; },
+            function(e){ refreshing = null; throw e; });
+  }
+  return refreshing;
+}
+function ensureToken(){
+  if (!SESSION) return Promise.reject(new Error(NEED_LOGIN));
+  if (SESSION.expires_at * 1000 - 60000 < Date.now()) return refreshSession();
+  return Promise.resolve();
+}
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+function pad(n){ return String(n).padStart(2,"0"); }
+function fmt(iso){
+  var d = new Date(iso);
+  return d.toLocaleDateString(undefined,{month:"short",day:"numeric"}) + " " +
+         pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function fmtRange(a,b){
+  var s = new Date(a), e = new Date(b);
+  var sameDay = s.toDateString() === e.toDateString();
+  return fmt(a) + "–" + (sameDay ? pad(e.getHours())+":"+pad(e.getMinutes()) : fmt(b));
+}
+function hours(a,b){ return (new Date(b) - new Date(a)) / 3600000; }
+
+function req(path, opts, retried){
+  opts = opts || {};
+  return ensureToken().then(function(){
+    var o = Object.assign({}, opts);
+    o.headers = Object.assign({ "apikey": SUPABASE_KEY, "Content-Type": "application/json",
+                                "Authorization": "Bearer " + SESSION.access_token },
+                              opts.headers || {});
+    return fetch(API + path, o);
+  }).then(function(r){
+    if (r.status === 401 && !retried){
+      return refreshSession().then(function(){ return req(path, opts, true); });
+    }
+    return r.text().then(function(t){
+      var body = null;
+      try { body = t ? JSON.parse(t) : null; } catch(e) { body = t; }
+      if (!r.ok) { var err = new Error("request failed"); err.status = r.status; err.body = body; throw err; }
+      return body;
+    });
+  }).catch(function(err){
+    if (err && err.message === NEED_LOGIN) showLogin();
+    throw err;
+  });
+}
+
+function fetchBookings(){
+  var since = new Date(Date.now() - 3600000).toISOString();
+  return req("bookings?select=*&status=eq.active&ends_at=gte." + encodeURIComponent(since) +
+             "&order=starts_at.asc");
+}
+
+/* Full rebuild. Only on first load or when the instrument list itself changes,
+   because it destroys open forms, typed values and result messages. */
+function load(){
+  return Promise.all([
+    req("instruments?select=*&active=eq.true&order=sort.asc"),
+    fetchBookings()
+  ]).then(function(res){
+    INSTRUMENTS = res[0] || []; BOOKINGS = res[1] || [];
+    render();
+    $("#status").textContent = "";
+  });
+}
+
+/* Refresh the booking data in place. Redraws only the slot lists, so a form
+   someone is halfway through filling in, and any message shown next to it,
+   both survive. */
+function refreshBookings(){
+  return fetchBookings().then(function(rows){
+    BOOKINGS = rows || [];
+    INSTRUMENTS.forEach(function(i){
+      var card = document.getElementById("c-" + i.id);
+      if (!card) return;
+      var list = card.querySelector(".slots");
+      if (list) drawSlots(list, i);
+    });
+  });
+}
+
+function bookingsFor(id){
+  return BOOKINGS.filter(function(b){ return b.instrument_id === id; }).slice(0, 6);
+}
+
+function render(){
+  var host = $("#stages"); host.innerHTML = "";
+  var LK = {"Synthesis":"synthesis","Processing":"processing","Colloid & Surface":"colloid",
+            "Optical & Photophysics":"optical","Stimulus & Application":"stimulus"};
+  var stages = [];
+  INSTRUMENTS.forEach(function(i){ if (stages.indexOf(i.stage) < 0) stages.push(i.stage); });
+
+  stages.forEach(function(st){
+    var sec = document.createElement("div");
+    sec.className = "stage";
+    sec.style.setProperty("--ac", "var(--" + (LK[st] || "optical") + ")");
+    sec.innerHTML = '<div class="sh"><b>' + esc(st) + "</b></div><div class=grid></div>";
+    var g = sec.querySelector(".grid");
+
+    INSTRUMENTS.filter(function(i){ return i.stage === st; }).forEach(function(i){
+      var c = document.createElement("div");
+      c.className = "card" + (i.hazard ? " hzc" : "");
+      c.id = "c-" + i.id;
+      c.style.setProperty("--tc", "var(--t" + (i.tier || 1) + ")");
+      c.innerHTML =
+        '<div class="top"><div><h3>' + esc(i.name) + "</h3>" +
+        (i.vendor_model ? '<div class="kit">' + esc(i.vendor_model) + "</div>" : "") + "</div>" +
+        '<span class="tier">Tier ' + (i.tier || 1) + "</span></div>" +
+        (i.what ? '<p class="what">' + esc(i.what) + "</p>" : "") +
+        (i.hazard ? '<div class="hazard"><span aria-hidden="true">&#9888;</span><span>' +
+                    esc(i.hazard) + "</span></div>" : "") +
+        (i.plan ? '<div class="plan">' + esc(i.plan) + "</div>" : "") +
+        '<div class="chips">' +
+          (i.session_note ? '<span class="chip">Typical ' + esc(i.session_note) + "</span>" : "") +
+          (i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
+        "</div>" +
+        '<div class="bk"></div>';
+
+      var bk = c.querySelector(".bk");
+      var list = document.createElement("div");
+      list.className = "slots";
+      bk.appendChild(list);
+      drawSlots(list, i);
+
+      var f = document.createElement("div");
+      f.className = "form";
+      var dur = ((i.default_min || 120) / 60);
+      f.innerHTML =
+        '<div><label>Start</label><input type="datetime-local" class="st"></div>' +
+        '<div><label>Hours</label><input type="number" class="hr" min="0.25" step="0.25" value="' +
+        dur + '"></div>' +
+        "<div><button class=pri type=button>Book</button></div>";
+      bk.appendChild(f);
+
+      var note = document.createElement("div");
+      note.className = "note";
+      bk.appendChild(note);
+
+      var now = new Date(Date.now() + 3600000);
+      now.setMinutes(0, 0, 0);
+      f.querySelector(".st").value = now.getFullYear() + "-" + pad(now.getMonth()+1) + "-" +
+        pad(now.getDate()) + "T" + pad(now.getHours()) + ":00";
+
+      f.querySelector("button").addEventListener("click", function(){
+        book(i, f, note, list, this);
+      });
+      g.appendChild(c);
+    });
+    host.appendChild(sec);
+  });
+  filter();
+}
+
+function drawSlots(list, inst){
+  var mine = ($("#me").value || "").trim().toLowerCase();
+  var b = bookingsFor(inst.id);
+  if (!b.length){ list.innerHTML = '<p class="free">No bookings yet. It is free.</p>'; return; }
+  list.innerHTML = "";
+  b.forEach(function(x){
+    var row = document.createElement("div");
+    var isMine = mine && (x.booked_by || "").trim().toLowerCase() === mine;
+    row.className = "slot" + (isMine ? " mine" : "");
+    row.innerHTML = '<span class="when">' + esc(fmtRange(x.starts_at, x.ends_at)) + "</span>" +
+                    '<span class="who">' + esc(x.booked_by) + "</span>";
+    if (isMine){
+      var btn = document.createElement("button");
+      btn.className = "sm"; btn.type = "button"; btn.textContent = "Cancel";
+      btn.addEventListener("click", function(){ cancel(x, inst, list, btn); });
+      row.appendChild(btn);
+    }
+    list.appendChild(row);
+  });
+}
+
+function book(inst, f, note, list, btn){
+  var who = ($("#me").value || "").trim();
+  note.className = "note";
+  if (!who){ note.className = "note err"; note.textContent = "Put your name in the box at the top first."; return; }
+  var startRaw = f.querySelector(".st").value;
+  var hrs = parseFloat(f.querySelector(".hr").value);
+  if (!startRaw || !(hrs > 0)){ note.className = "note err"; note.textContent = "Pick a start time and a length."; return; }
+
+  var s = new Date(startRaw);
+  var e = new Date(s.getTime() + Math.round(hrs * 60) * 60000);
+  btn.disabled = true;
+
+  req("bookings", {
+    method: "POST",
+    headers: { "Prefer": "return=representation" },
+    body: JSON.stringify({ instrument_id: inst.id, starts_at: s.toISOString(),
+                           ends_at: e.toISOString(), booked_by: who })
+  }).then(function(rows){
+    BOOKINGS.push(rows[0]);
+    BOOKINGS.sort(function(a,b){ return a.starts_at < b.starts_at ? -1 : 1; });
+    drawSlots(list, inst);
+    note.className = "note ok";
+    note.textContent = "Booked " + fmtRange(rows[0].starts_at, rows[0].ends_at) + ".";
+    try { localStorage.setItem("hl-name", who); } catch(err){}
+  }).catch(function(err){
+    note.className = "note err";
+    var code = err.body && err.body.code;
+    if (code === "23P01"){
+      note.textContent = "Already booked by someone else for part of that time. Pick another slot.";
+      refreshBookings();   // in place, so this message stays on screen
+    } else if (code === "23514"){
+      note.textContent = "That length is not valid.";
+    } else {
+      note.textContent = "Could not save the booking. Check your connection and try again.";
+    }
+  }).then(function(){ btn.disabled = false; });
+}
+
+function cancel(bk, inst, list, btn){
+  var who = ($("#me").value || "").trim() || "unknown";
+  btn.disabled = true;
+  req("bookings?id=eq." + bk.id, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "cancelled", cancelled_by: who })
+  }).then(function(){
+    BOOKINGS = BOOKINGS.filter(function(x){ return x.id !== bk.id; });
+    drawSlots(list, inst);
+  }).catch(function(){
+    btn.disabled = false;
+    alert("Could not cancel. Try again.");
+  });
+}
+
+function filter(){
+  var q = ($("#q").value || "").toLowerCase(), n = 0;
+  INSTRUMENTS.forEach(function(i){
+    var el = document.getElementById("c-" + i.id); if (!el) return;
+    var hay = (i.name + " " + (i.vendor_model||"") + " " + (i.what||"") + " " +
+               (i.owner||"")).toLowerCase();
+    var ok = !q || hay.indexOf(q) >= 0;
+    el.hidden = !ok; if (ok) n++;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".stage"), function(s){
+    s.hidden = !s.querySelector(".card:not([hidden])");
+  });
+  $("#count").textContent = n + " of " + INSTRUMENTS.length;
+}
+
+/* ---------- usage report: a plus, not the point ---------- */
+var repRows = [];
+function runReport(){
+  var from = $("#rfrom").value, to = $("#rto").value;
+  if (!from || !to){ $("#repout").innerHTML = '<p class="msg">Pick both dates.</p>'; return; }
+  var a = new Date(from + "T00:00"), b = new Date(to + "T23:59");
+  $("#repout").innerHTML = '<p class="msg">Working…</p>';
+  req("bookings?select=instrument_id,starts_at,ends_at,booked_by,status" +
+      "&starts_at=gte." + encodeURIComponent(a.toISOString()) +
+      "&starts_at=lte." + encodeURIComponent(b.toISOString()) +
+      "&status=eq.active&order=starts_at.asc")
+  .then(function(rows){
+    var byInst = {}, names = {};
+    INSTRUMENTS.forEach(function(i){ names[i.id] = i.name; });
+    (rows||[]).forEach(function(r){
+      var k = r.instrument_id;
+      byInst[k] = byInst[k] || { h: 0, n: 0, people: {} };
+      byInst[k].h += hours(r.starts_at, r.ends_at);
+      byInst[k].n += 1;
+      byInst[k].people[r.booked_by] = true;
+    });
+    repRows = Object.keys(byInst).map(function(k){
+      return { name: names[k] || k, hours: byInst[k].h, sessions: byInst[k].n,
+               people: Object.keys(byInst[k].people).length };
+    }).sort(function(x,y){ return y.hours - x.hours; });
+
+    if (!repRows.length){ $("#repout").innerHTML = '<p class="msg">No bookings in that range.</p>'; return; }
+    var th = "<table><thead><tr><th>Instrument</th><th>Hours</th><th>Sessions</th><th>People</th></tr></thead><tbody>";
+    repRows.forEach(function(r){
+      th += "<tr><td>" + esc(r.name) + '</td><td class="num">' + r.hours.toFixed(1) +
+            '</td><td class="num">' + r.sessions + '</td><td class="num">' + r.people + "</td></tr>";
+    });
+    var tot = repRows.reduce(function(s,r){ return s + r.hours; }, 0);
+    th += '<tr><td><b>Total</b></td><td class="num"><b>' + tot.toFixed(1) +
+          "</b></td><td></td><td></td></tr></tbody></table>";
+    $("#repout").innerHTML = th;
+  }).catch(function(){ $("#repout").innerHTML = '<p class="msg">Could not load the report.</p>'; });
+}
+
+$("#rcsv").addEventListener("click", function(){
+  if (!repRows.length) return;
+  var csv = "instrument,hours,sessions,people\n" + repRows.map(function(r){
+    return '"' + r.name.replace(/"/g,'""') + '",' + r.hours.toFixed(2) + "," +
+           r.sessions + "," + r.people; }).join("\n");
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = "instrument-usage-" + $("#rfrom").value + "-to-" + $("#rto").value + ".csv";
+  a.click(); URL.revokeObjectURL(a.href);
+});
+$("#repbtn").addEventListener("click", function(){
+  var r = $("#rep"); r.hidden = !r.hidden;
+  if (!r.hidden && !$("#rfrom").value){
+    var now = new Date(), first = new Date(now.getFullYear(), now.getMonth()-2, 1);
+    $("#rfrom").value = first.toISOString().slice(0,10);
+    $("#rto").value = now.toISOString().slice(0,10);
+  }
+});
+$("#rclose").addEventListener("click", function(){ $("#rep").hidden = true; });
+$("#rrun").addEventListener("click", runReport);
+$("#q").addEventListener("input", filter);
+$("#clear").addEventListener("click", function(){ $("#q").value = ""; filter(); });
+$("#me").addEventListener("input", function(){
+  try { localStorage.setItem("hl-name", $("#me").value); } catch(e){}
+  // Redraw only the booking lists, so a half-filled form is not wiped.
+  INSTRUMENTS.forEach(function(i){
+    var card = document.getElementById("c-" + i.id);
+    var list = card && card.querySelector(".slots");
+    if (list) drawSlots(list, i);
+  });
+});
+
+function showLogin(){
+  $("#app").hidden = true; $("#login").hidden = false;
+  $("#status").textContent = "";
+  setTimeout(function(){ ($("#lemail").value ? $("#lpw") : $("#lemail")).focus(); }, 0);
+}
+function showApp(){
+  $("#login").hidden = true; $("#app").hidden = false;
+  $("#status").textContent = "Loading…";
+  load().catch(function(err){
+    if (err && err.message === NEED_LOGIN) return;
+    $("#status").textContent =
+      "Could not reach the database. Check config.js, and that schema.sql has been run.";
+  });
+}
+
+$("#login").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var note = $("#lnote"), btn = $("#lbtn");
+  note.className = "note"; btn.disabled = true;
+  authCall("token?grant_type=password", "POST",
+           { email: $("#lemail").value.trim(), password: $("#lpw").value })
+  .then(function(j){
+    keepSession(j);
+    try { localStorage.setItem("hl-account", $("#lemail").value.trim()); } catch(e){}
+    $("#lpw").value = "";
+    showApp();
+  }).catch(function(err){
+    note.className = "note err";
+    note.textContent = (err.status === 400 || err.status === 401)
+      ? "That account or password is not right."
+      : "Could not reach the sign-in service. Check your connection and try again.";
+  }).then(function(){ btn.disabled = false; });
+});
+
+$("#outbtn").addEventListener("click", function(){
+  var done = function(){ dropSession(); showLogin(); };
+  authCall("logout", "POST", null, true).then(done, done);
+});
+
+$("#pwbtn").addEventListener("click", function(){
+  var f = $("#pw"); f.hidden = !f.hidden; $("#pwnote").className = "note";
+});
+$("#pwclose").addEventListener("click", function(){ $("#pw").hidden = true; });
+$("#pw").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var a = $("#pw1").value, b = $("#pw2").value, note = $("#pwnote");
+  note.className = "note err";
+  if (a.length < 8){ note.textContent = "Use at least 8 characters."; return; }
+  if (a !== b){ note.textContent = "The two entries do not match."; return; }
+  $("#pwgo").disabled = true;
+  ensureToken().then(function(){
+    return authCall("user", "PUT", { password: a }, true);
+  }).then(function(){
+    // Make sure every other browser holding the old sign-in is signed out.
+    return authCall("logout?scope=others", "POST", null, true).catch(function(){});
+  }).then(function(){
+    $("#pw1").value = ""; $("#pw2").value = "";
+    note.className = "note ok";
+    note.textContent = "Password changed. Everyone else is signed out. Share the new one with the lab.";
+  }).catch(function(err){
+    if (err && err.message === NEED_LOGIN){ showLogin(); return; }
+    var msg = (err.body && (err.body.msg || err.body.error_description || err.body.message)) || "";
+    note.textContent = "Could not change the password. " + msg;
+  }).then(function(){ $("#pwgo").disabled = false; });
+});
+
+try { $("#me").value = localStorage.getItem("hl-name") || "";
+      $("#lemail").value = localStorage.getItem("hl-account") || ""; } catch(e){}
+
+if (!SUPABASE_URL || !SUPABASE_KEY){
+  $("#setup").hidden = false;
+  $("#status").textContent = "";
+} else {
+  if (SESSION) showApp(); else showLogin();
+  // Refresh in place so someone typing into a form is never interrupted.
+  setInterval(function(){
+    if (SESSION && !$("#app").hidden) refreshBookings().catch(function(){});
+  }, 60000);
+}
+})();
+</script>
+</body>
+</html>
