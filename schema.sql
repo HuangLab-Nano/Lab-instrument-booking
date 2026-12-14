@@ -1,10 +1,17 @@
 -- Huang Lab instrument booking: run this ONCE in the Supabase SQL editor.
 -- Safe to re-run; it recreates the instrument list but keeps bookings.
 --
--- NOTE: this copy holds the tables and rules only. The full version with
--- all 27 instruments was generated on Kai's PC (Booking-App\schema.sql)
--- and will replace this file. Until then, add instruments in the Supabase
--- Table Editor, or with insert lines at the bottom of this file.
+-- This file holds the tables and rules only. The instrument list is loaded
+-- separately (instruments.sql, kept out of this public repository because it
+-- names lab members), or added by hand in the Supabase Table Editor.
+--
+-- CHANGE LOG
+-- 2026-08-16  Internal / external user dimension for NSERC RTI availability
+--             reporting: bookings.user_type ('internal' | 'external') and
+--             bookings.user_org. Update grant narrowed to the two columns
+--             cancelling touches.
+-- 2026-12-14  Moved to GitHub Pages behind one shared lab sign-in: every
+--             table now answers only to signed-in users; visitors get nothing.
 
 create extension if not exists btree_gist;
 
@@ -31,12 +38,30 @@ create table if not exists bookings (
   ends_at       timestamptz not null,
   booked_by     text not null,
   purpose       text,
+  user_type     text not null default 'internal',
+  user_org      text,
   status        text not null default 'active',
   cancelled_by  text,
   created_at    timestamptz not null default now(),
   constraint ends_after_start check (ends_at > starts_at),
-  constraint status_valid    check (status in ('active','cancelled'))
+  constraint status_valid    check (status in ('active','cancelled')),
+  constraint user_type_valid check (user_type in ('internal','external'))
 );
+
+-- Internal / external user dimension (added 2026-08-16).
+-- NSERC RTI scores how available the equipment is to users beyond the
+-- holder's own group, so every booking records which kind of user it was.
+--   user_type  'internal' = Huang Lab member
+--              'external' = anyone else: another U of T group, another
+--                           institution, industry, a visiting scholar
+--   user_org   home institution or company, for external users
+-- Run separately from the create table above so that a database created
+-- before this change picks the columns up on a re-run, keeping every booking.
+alter table bookings add column if not exists user_type text not null default 'internal';
+alter table bookings add column if not exists user_org  text;
+alter table bookings drop constraint if exists user_type_valid;
+alter table bookings add  constraint user_type_valid check (user_type in ('internal','external'));
+create index if not exists bookings_usertype on bookings (user_type);
 
 -- THE important line. Postgres physically refuses to store two overlapping
 -- active bookings for the same instrument, so a double booking cannot exist
@@ -67,7 +92,9 @@ create policy cancel_bookings  on bookings    for update to authenticated using 
 -- Table access for the page. Supabase projects created after May 2026 no
 -- longer expose new tables automatically, and older projects expose them to
 -- everyone, so both cases are set explicitly here. Signed-in users can read
--- both tables, add bookings, and change only the two columns cancelling uses.
+-- both tables, add bookings, and change only the two columns cancelling uses,
+-- so nobody can rewrite a booking's times, name or user type afterwards. The
+-- usage log is evidence in a grant application, so its history stays hard to edit.
 revoke all on instruments, bookings from anon, authenticated;
 revoke all on sequence bookings_id_seq from anon, authenticated;
 grant usage on schema public to authenticated;

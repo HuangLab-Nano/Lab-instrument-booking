@@ -17,10 +17,12 @@ shared lab account. Without that sign-in the database refuses every read and wri
 2. Wait about two minutes for the project to finish setting up.
 3. Open **SQL Editor** in the left sidebar and click **New query**.
 4. Open `schema.sql`, copy all of it, paste it in, and press **Run**.
+5. Click **New query** again, paste in all of `instruments.sql`, and press **Run**.
+   That file is kept outside this repository because it names lab members.
 
-That creates the two tables, loads the instruments, adds the rule that makes double
-booking impossible, and locks both tables to signed-in users. You should see
-"Success. No rows returned".
+The first file creates the two tables, adds the rule that makes double booking
+impossible, and locks both tables to signed-in users. The second loads the 27
+instruments. Each should end with "Success. No rows returned".
 
 ## 2. Create the shared lab account
 
@@ -84,7 +86,8 @@ a **Website** tab in Teams.
 Sign in once with the lab account. The browser stays signed in until someone presses
 **Sign out** or the password is changed.
 
-Type your name at the top. The browser remembers it. Then pick a start time and a length
+Type your name at the top, and choose **Huang Lab member** or **External user**. External
+users also type their institution or company. The browser remembers all three. Then pick a start time and a length
 on any instrument and press **Book**.
 
 If someone already has that instrument for part of that time, the booking is refused with
@@ -130,9 +133,12 @@ No code and no redeploy. Refresh the page and it is there.
 
 ## Usage report
 
-Press **Usage report**, pick a date range, and press **Run**. You get hours, sessions and
-the number of distinct names per instrument, and a CSV download. It is the utilisation
-evidence an equipment grant asks for, and it builds up from the day you start.
+Press **Usage report**, pick a date range, and press **Run**. For each instrument you get
+total hours, internal and external hours, sessions, and the number of people and of
+external people. Below that is the external share of booked time and a list of external
+organizations with their hours. **Download CSV** saves both tables. It is the utilisation
+evidence an equipment grant asks for, including the access-by-external-users figure for
+NSERC RTI, and it builds up from the day you start.
 
 ---
 

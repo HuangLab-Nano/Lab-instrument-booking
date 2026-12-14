@@ -126,6 +126,11 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 <div id="app" hidden>
 <div class="bar">
  <input type="text" id="me" placeholder="Your name" aria-label="Your name" style="min-width:150px">
+ <select id="utype" aria-label="Who is booking">
+  <option value="internal">Huang Lab member</option>
+  <option value="external">External user</option>
+ </select>
+ <input type="text" id="uorg" placeholder="Institution or company" aria-label="Institution or company" hidden>
  <input type="search" id="q" placeholder="Search instrument" aria-label="Search instruments">
  <button id="clear" type="button">Clear</button>
  <span class="sp"></span>
@@ -380,7 +385,8 @@ function drawSlots(list, inst){
     var isMine = mine && (x.booked_by || "").trim().toLowerCase() === mine;
     row.className = "slot" + (isMine ? " mine" : "");
     row.innerHTML = '<span class="when">' + esc(fmtRange(x.starts_at, x.ends_at)) + "</span>" +
-                    '<span class="who">' + esc(x.booked_by) + "</span>";
+                    '<span class="who">' + esc(x.booked_by) +
+                    (x.user_type === "external" && x.user_org ? " · " + esc(x.user_org) : "") + "</span>";
     if (isMine){
       var btn = document.createElement("button");
       btn.className = "sm"; btn.type = "button"; btn.textContent = "Cancel";
@@ -395,6 +401,10 @@ function book(inst, f, note, list, btn){
   var who = ($("#me").value || "").trim();
   note.className = "note";
   if (!who){ note.className = "note err"; note.textContent = "Put your name in the box at the top first."; return; }
+  var utype = $("#utype").value === "external" ? "external" : "internal";
+  var uorg = ($("#uorg").value || "").trim();
+  if (utype === "external" && !uorg){ note.className = "note err";
+    note.textContent = "External users: put your institution or company at the top first."; return; }
   var startRaw = f.querySelector(".st").value;
   var hrs = parseFloat(f.querySelector(".hr").value);
   if (!startRaw || !(hrs > 0)){ note.className = "note err"; note.textContent = "Pick a start time and a length."; return; }
@@ -407,7 +417,8 @@ function book(inst, f, note, list, btn){
     method: "POST",
     headers: { "Prefer": "return=representation" },
     body: JSON.stringify({ instrument_id: inst.id, starts_at: s.toISOString(),
-                           ends_at: e.toISOString(), booked_by: who })
+                           ends_at: e.toISOString(), booked_by: who,
+                           user_type: utype, user_org: utype === "external" ? uorg : null })
   }).then(function(rows){
     BOOKINGS.push(rows[0]);
     BOOKINGS.sort(function(a,b){ return a.starts_at < b.starts_at ? -1 : 1; });
@@ -460,49 +471,84 @@ function filter(){
 }
 
 /* ---------- usage report: a plus, not the point ---------- */
-var repRows = [];
+var repRows = [], repOrgs = [];
 function runReport(){
   var from = $("#rfrom").value, to = $("#rto").value;
   if (!from || !to){ $("#repout").innerHTML = '<p class="msg">Pick both dates.</p>'; return; }
   var a = new Date(from + "T00:00"), b = new Date(to + "T23:59");
   $("#repout").innerHTML = '<p class="msg">Working…</p>';
-  req("bookings?select=instrument_id,starts_at,ends_at,booked_by,status" +
+  req("bookings?select=instrument_id,starts_at,ends_at,booked_by,status,user_type,user_org" +
       "&starts_at=gte." + encodeURIComponent(a.toISOString()) +
       "&starts_at=lte." + encodeURIComponent(b.toISOString()) +
       "&status=eq.active&order=starts_at.asc")
   .then(function(rows){
-    var byInst = {}, names = {};
+    var byInst = {}, names = {}, byOrg = {};
     INSTRUMENTS.forEach(function(i){ names[i.id] = i.name; });
     (rows||[]).forEach(function(r){
-      var k = r.instrument_id;
-      byInst[k] = byInst[k] || { h: 0, n: 0, people: {} };
-      byInst[k].h += hours(r.starts_at, r.ends_at);
-      byInst[k].n += 1;
+      var k = r.instrument_id, h = hours(r.starts_at, r.ends_at);
+      var ext = r.user_type === "external";
+      byInst[k] = byInst[k] || { h: 0, hi: 0, he: 0, n: 0, people: {}, ext: {} };
+      byInst[k].h += h; byInst[k].n += 1;
+      if (ext) byInst[k].he += h; else byInst[k].hi += h;
       byInst[k].people[r.booked_by] = true;
+      if (ext){
+        byInst[k].ext[r.booked_by] = true;
+        var o = (r.user_org || "Not given").trim();
+        byOrg[o] = byOrg[o] || { h: 0, n: 0, people: {} };
+        byOrg[o].h += h; byOrg[o].n += 1; byOrg[o].people[r.booked_by] = true;
+      }
     });
     repRows = Object.keys(byInst).map(function(k){
-      return { name: names[k] || k, hours: byInst[k].h, sessions: byInst[k].n,
-               people: Object.keys(byInst[k].people).length };
+      var x = byInst[k];
+      return { name: names[k] || k, hours: x.h, internal: x.hi, external: x.he,
+               sessions: x.n, people: Object.keys(x.people).length,
+               extPeople: Object.keys(x.ext).length };
+    }).sort(function(x,y){ return y.hours - x.hours; });
+    repOrgs = Object.keys(byOrg).map(function(o){
+      return { org: o, hours: byOrg[o].h, sessions: byOrg[o].n,
+               people: Object.keys(byOrg[o].people).length };
     }).sort(function(x,y){ return y.hours - x.hours; });
 
     if (!repRows.length){ $("#repout").innerHTML = '<p class="msg">No bookings in that range.</p>'; return; }
-    var th = "<table><thead><tr><th>Instrument</th><th>Hours</th><th>Sessions</th><th>People</th></tr></thead><tbody>";
+    var th = "<table><thead><tr><th>Instrument</th><th>Hours</th><th>Internal h</th>" +
+             "<th>External h</th><th>Sessions</th><th>People</th><th>External people</th></tr></thead><tbody>";
+    var tot = { h: 0, hi: 0, he: 0, n: 0 };
     repRows.forEach(function(r){
+      tot.h += r.hours; tot.hi += r.internal; tot.he += r.external; tot.n += r.sessions;
       th += "<tr><td>" + esc(r.name) + '</td><td class="num">' + r.hours.toFixed(1) +
-            '</td><td class="num">' + r.sessions + '</td><td class="num">' + r.people + "</td></tr>";
+            '</td><td class="num">' + r.internal.toFixed(1) + '</td><td class="num">' + r.external.toFixed(1) +
+            '</td><td class="num">' + r.sessions + '</td><td class="num">' + r.people +
+            '</td><td class="num">' + r.extPeople + "</td></tr>";
     });
-    var tot = repRows.reduce(function(s,r){ return s + r.hours; }, 0);
-    th += '<tr><td><b>Total</b></td><td class="num"><b>' + tot.toFixed(1) +
-          "</b></td><td></td><td></td></tr></tbody></table>";
+    th += '<tr><td><b>Total</b></td><td class="num"><b>' + tot.h.toFixed(1) + '</b></td><td class="num"><b>' +
+          tot.hi.toFixed(1) + '</b></td><td class="num"><b>' + tot.he.toFixed(1) + '</b></td><td class="num"><b>' +
+          tot.n + "</b></td><td></td><td></td></tr></tbody></table>";
+    var share = tot.h ? (100 * tot.he / tot.h) : 0;
+    th += '<p class="msg">External users: ' + tot.he.toFixed(1) + " h, " + share.toFixed(0) +
+          "% of booked time, from " + repOrgs.length + " organization" + (repOrgs.length === 1 ? "" : "s") + ".</p>";
+    if (repOrgs.length){
+      th += "<table><thead><tr><th>External organization</th><th>Hours</th><th>Sessions</th><th>People</th></tr></thead><tbody>";
+      repOrgs.forEach(function(o){
+        th += "<tr><td>" + esc(o.org) + '</td><td class="num">' + o.hours.toFixed(1) + '</td><td class="num">' +
+              o.sessions + '</td><td class="num">' + o.people + "</td></tr>";
+      });
+      th += "</tbody></table>";
+    }
     $("#repout").innerHTML = th;
   }).catch(function(){ $("#repout").innerHTML = '<p class="msg">Could not load the report.</p>'; });
 }
 
 $("#rcsv").addEventListener("click", function(){
   if (!repRows.length) return;
-  var csv = "instrument,hours,sessions,people\n" + repRows.map(function(r){
-    return '"' + r.name.replace(/"/g,'""') + '",' + r.hours.toFixed(2) + "," +
-           r.sessions + "," + r.people; }).join("\n");
+  var q = function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; };
+  var csv = "instrument,hours,internal_hours,external_hours,sessions,people,external_people\n" +
+    repRows.map(function(r){
+      return [q(r.name), r.hours.toFixed(2), r.internal.toFixed(2), r.external.toFixed(2),
+              r.sessions, r.people, r.extPeople].join(","); }).join("\n");
+  if (repOrgs.length){
+    csv += "\n\nexternal_organization,hours,sessions,people\n" + repOrgs.map(function(o){
+      return [q(o.org), o.hours.toFixed(2), o.sessions, o.people].join(","); }).join("\n");
+  }
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
   a.download = "instrument-usage-" + $("#rfrom").value + "-to-" + $("#rto").value + ".csv";
@@ -596,8 +642,19 @@ $("#pw").addEventListener("submit", function(ev){
   }).then(function(){ $("#pwgo").disabled = false; });
 });
 
+function syncUtype(){ $("#uorg").hidden = $("#utype").value !== "external"; }
+$("#utype").addEventListener("change", function(){
+  try { localStorage.setItem("hl-utype", $("#utype").value); } catch(e){}
+  syncUtype();
+});
+$("#uorg").addEventListener("input", function(){
+  try { localStorage.setItem("hl-uorg", $("#uorg").value); } catch(e){}
+});
 try { $("#me").value = localStorage.getItem("hl-name") || "";
+      $("#utype").value = localStorage.getItem("hl-utype") === "external" ? "external" : "internal";
+      $("#uorg").value = localStorage.getItem("hl-uorg") || "";
       $("#lemail").value = localStorage.getItem("hl-account") || ""; } catch(e){}
+syncUtype();
 
 if (!SUPABASE_URL || !SUPABASE_KEY){
   $("#setup").hidden = false;
