@@ -135,25 +135,9 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
  <button id="clear" type="button">Clear</button>
  <span class="sp"></span>
  <button id="repbtn" type="button">Usage report</button>
- <button id="pwbtn" type="button">Change password</button>
  <button id="outbtn" type="button">Sign out</button>
  <span class="msg" id="count"></span>
 </div>
-
-<form class="rep" id="pw" hidden autocomplete="off">
- <h2>Change the lab password</h2>
- <p class="msg">Everyone else is signed out straight away and needs the new password.</p>
- <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:end">
-  <div><label class="msg" for="pw1">New password</label>
-   <input type="password" id="pw1" autocomplete="new-password" minlength="8"></div>
-  <div><label class="msg" for="pw2">Type it again</label>
-   <input type="password" id="pw2" autocomplete="new-password" minlength="8"></div>
-  <button class="pri" id="pwgo" type="submit">Change</button>
-  <span class="sp"></span>
-  <button id="pwclose" type="button">Close</button>
- </div>
- <div class="note" id="pwnote"></div>
-</form>
 
 <div class="rep" id="rep" hidden>
  <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:end">
@@ -613,33 +597,6 @@ $("#login").addEventListener("submit", function(ev){
 $("#outbtn").addEventListener("click", function(){
   var done = function(){ dropSession(); showLogin(); };
   authCall("logout", "POST", null, true).then(done, done);
-});
-
-$("#pwbtn").addEventListener("click", function(){
-  var f = $("#pw"); f.hidden = !f.hidden; $("#pwnote").className = "note";
-});
-$("#pwclose").addEventListener("click", function(){ $("#pw").hidden = true; });
-$("#pw").addEventListener("submit", function(ev){
-  ev.preventDefault();
-  var a = $("#pw1").value, b = $("#pw2").value, note = $("#pwnote");
-  note.className = "note err";
-  if (a.length < 8){ note.textContent = "Use at least 8 characters."; return; }
-  if (a !== b){ note.textContent = "The two entries do not match."; return; }
-  $("#pwgo").disabled = true;
-  ensureToken().then(function(){
-    return authCall("user", "PUT", { password: a }, true);
-  }).then(function(){
-    // Make sure every other browser holding the old sign-in is signed out.
-    return authCall("logout?scope=others", "POST", null, true).catch(function(){});
-  }).then(function(){
-    $("#pw1").value = ""; $("#pw2").value = "";
-    note.className = "note ok";
-    note.textContent = "Password changed. Everyone else is signed out. Share the new one with the lab.";
-  }).catch(function(err){
-    if (err && err.message === NEED_LOGIN){ showLogin(); return; }
-    var msg = (err.body && (err.body.msg || err.body.error_description || err.body.message)) || "";
-    note.textContent = "Could not change the password. " + msg;
-  }).then(function(){ $("#pwgo").disabled = false; });
 });
 
 function syncUtype(){ $("#uorg").hidden = $("#utype").value !== "external"; }

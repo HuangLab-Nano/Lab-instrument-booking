@@ -84,7 +84,7 @@ a **Website** tab in Teams.
 ## Using it
 
 Sign in once with the lab account. The browser stays signed in until someone presses
-**Sign out** or the password is changed.
+**Sign out** or the lab head changes the password.
 
 Type your name at the top, and choose **Huang Lab member** or **External user**. External
 users also type their institution or company. The browser remembers all three. Then pick a start time and a length
@@ -99,18 +99,22 @@ once but keeps the record, so the usage report stays accurate.
 
 ## Changing the lab password
 
-Do this when someone leaves the lab, or whenever the password may have spread.
+Only the lab head changes the password, from the Supabase dashboard. The booking page has
+no button for it, so a lab member cannot lock everyone else out by accident. Do this when
+someone leaves the lab, or whenever the password may have spread.
 
-1. Open the booking page, signed in, and press **Change password**.
-2. Type the new password twice and press **Change**.
+1. Sign in to the Supabase dashboard (the lab head signs in with GitHub) and open the
+   project.
+2. Go to **Authentication → Users**, open the lab account and delete it. Bookings are not
+   tied to the account, so nothing is lost. Every browser is signed out within the hour,
+   once its current sign-in expires.
+3. **Add user → Create new user** with the same email, the new password and
+   **Auto confirm user** ticked.
 
-Every other browser is signed out straight away and needs the new password. Share it with
-the lab.
+Share the new password with the lab.
 
-If the page cannot change it (for example, nobody can sign in any more), change it in
-Supabase instead: **Authentication → Users**, open the lab account, and use the option to
-reset or change the password there. Then run this in the **SQL Editor** to sign every
-browser out:
+If browsers are still signed in after a password change made some other way, run this in
+the **SQL Editor** to sign every browser out:
 
 ```sql
 delete from auth.sessions
