@@ -137,7 +137,7 @@ In Supabase, open **Table Editor → instruments**. It behaves like a spreadshee
   `[{"label": "Operating manual (maker)", "url": "https://..."}]`. Only https links show.
 
 What the tiers mean (shown on the page too): 1 = lab induction is enough; 2 = training
-before first use; 3 = expensive, complex or hazardous, trained and signed-off users only;
+before first use; 3 = trained and signed-off users only;
 4 = integrated platform, talk to its owner first.
 
 No code and no redeploy. Refresh the page and it is there.
