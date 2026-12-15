@@ -94,6 +94,27 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 .login label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);font-weight:640;
  display:block;margin-bottom:3px}
 .login input{width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink2)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.legend i{font-style:normal;font-size:10px;font-weight:700;color:#fff;border-radius:4px;padding:1px 6px}
+.man{font-size:12.4px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.man a{color:var(--colloid)}
+.iss{display:flex;flex-direction:column;gap:6px}
+.issue{border-radius:7px;padding:8px 11px;font-size:12.4px;display:flex;flex-direction:column;gap:5px;
+ border:1px solid var(--hz);background:var(--hzbg);color:var(--hz)}
+.issue.warning{border-color:var(--warn);background:rgba(169,118,28,.1);color:var(--warn)}
+.issue b{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.issue .by{font-size:11.5px;color:var(--ink2)}
+.issue .row,.rp .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.issue input{flex:1;min-width:140px}
+.card.down{opacity:.92}
+.card.down .tier{background:var(--hz)}
+.rp{display:flex;flex-direction:column;gap:6px;background:var(--rs);border-radius:7px;padding:9px 11px}
+.rp textarea{font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--ln);
+ background:var(--pn);color:var(--ink);min-height:54px;resize:vertical}
+.linkbtn{border:none;background:none;padding:0;color:var(--mu);font-size:11.5px;text-decoration:underline;
+ align-self:flex-start}
+.tbl{max-height:420px;overflow:auto}
 [hidden]{display:none!important}
 @media (max-width:520px){.form{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -135,6 +156,7 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
  <button id="clear" type="button">Clear</button>
  <span class="sp"></span>
  <button id="repbtn" type="button">Usage report</button>
+ <button id="recbtn" type="button">Records</button>
  <button id="outbtn" type="button">Sign out</button>
  <span class="msg" id="count"></span>
 </div>
@@ -151,6 +173,30 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
  <div id="repout"></div>
 </div>
 
+<div class="rep" id="recs" hidden>
+ <h2>Records</h2>
+ <p class="msg">Every booking (cancelled ones too) and every problem report, with who cleared it.
+  Leave the dates empty for everything.</p>
+ <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:end">
+  <div><label class="msg" for="xfrom">From</label><input type="date" id="xfrom"></div>
+  <div><label class="msg" for="xto">To</label><input type="date" id="xto"></div>
+  <div><label class="msg" for="xinst">Instrument</label><select id="xinst"><option value="">All instruments</option></select></div>
+  <button class="pri" id="xrun" type="button">Show</button>
+  <button id="xbcsv" type="button">Download bookings CSV</button>
+  <button id="xicsv" type="button">Download problem reports CSV</button>
+  <span class="sp"></span>
+  <button id="xclose" type="button">Close</button>
+ </div>
+ <div id="xout"></div>
+</div>
+
+<div class="legend" aria-label="What the tiers mean">
+ <span><i style="background:var(--t1)">Tier 1</i>Lab induction is enough</span>
+ <span><i style="background:var(--t2)">Tier 2</i>Training before first use</span>
+ <span><i style="background:var(--t3)">Tier 3</i>Expensive, complex or hazardous: trained and signed-off users only</span>
+ <span><i style="background:var(--t4)">Tier 4</i>Integrated platform: talk to its owner first</span>
+</div>
+
 <div id="stages"></div>
 </div>
 <p class="msg" id="status">Loading…</p>
@@ -164,7 +210,7 @@ var SUPABASE_URL = window.SUPABASE_URL || "", SUPABASE_KEY = window.SUPABASE_KEY
 var BASE = SUPABASE_URL.replace(/\/+$/, "");
 var API = BASE + "/rest/v1/", AUTH = BASE + "/auth/v1/";
 var $ = function(s){ return document.querySelector(s); };
-var INSTRUMENTS = [], BOOKINGS = [];
+var INSTRUMENTS = [], BOOKINGS = [], ISSUES = [];
 
 /* ---------- shared lab sign-in (Supabase Auth, plain fetch) ----------
    One account for the whole lab. The session is kept in this browser so
@@ -261,13 +307,19 @@ function fetchBookings(){
 
 /* Full rebuild. Only on first load or when the instrument list itself changes,
    because it destroys open forms, typed values and result messages. */
+function fetchIssues(){
+  return req("issues?select=*&cleared_at=is.null&order=reported_at.desc");
+}
+
 function load(){
   return Promise.all([
     req("instruments?select=*&active=eq.true&order=sort.asc"),
-    fetchBookings()
+    fetchBookings(),
+    fetchIssues()
   ]).then(function(res){
-    INSTRUMENTS = res[0] || []; BOOKINGS = res[1] || [];
+    INSTRUMENTS = res[0] || []; BOOKINGS = res[1] || []; ISSUES = res[2] || [];
     render();
+    fillInstrumentPicker();
     $("#status").textContent = "";
   });
 }
@@ -276,19 +328,112 @@ function load(){
    someone is halfway through filling in, and any message shown next to it,
    both survive. */
 function refreshBookings(){
-  return fetchBookings().then(function(rows){
-    BOOKINGS = rows || [];
+  return Promise.all([fetchBookings(), fetchIssues()]).then(function(res){
+    BOOKINGS = res[0] || []; ISSUES = res[1] || [];
     INSTRUMENTS.forEach(function(i){
       var card = document.getElementById("c-" + i.id);
       if (!card) return;
       var list = card.querySelector(".slots");
       if (list) drawSlots(list, i);
+      drawIssues(card, i);
     });
   });
 }
 
+function openIssues(id){ return ISSUES.filter(function(x){ return x.instrument_id === id; }); }
+function hasFault(id){ return openIssues(id).some(function(x){ return x.kind === "fault"; }); }
+
+function safeUrl(u){ return /^https:\/\/[^\s"'<>]+$/.test(String(u || "")) ? u : ""; }
+
+/* Open fault and warning reports on one card. A fault puts the instrument out
+   of service: the Book button is switched off here, and the database refuses
+   new bookings anyway until someone clears the report. */
+function drawIssues(card, inst){
+  var box = card.querySelector(".iss");
+  if (!box) return;
+  var open = openIssues(inst.id), down = hasFault(inst.id);
+  card.classList.toggle("down", down);
+  var tier = card.querySelector(".tier");
+  if (tier) tier.textContent = down ? "Out of service" : "Tier " + (inst.tier || 1);
+  var bookBtn = card.querySelector(".form button");
+  if (bookBtn) bookBtn.disabled = down;
+  box.innerHTML = "";
+  open.forEach(function(x){
+    var d = document.createElement("div");
+    d.className = "issue " + (x.kind === "fault" ? "fault" : "warning");
+    d.innerHTML = "<b>" + (x.kind === "fault" ? "Out of service" : "Warning") + "</b>" +
+      "<span>" + esc(x.description) + "</span>" +
+      '<span class="by">Reported by ' + esc(x.reported_by) + ", " + esc(fmt(x.reported_at)) + "</span>" +
+      '<div class="row"><button class="sm" type="button">Mark fixed</button></div>';
+    var row = d.querySelector(".row");
+    row.querySelector("button").addEventListener("click", function(){
+      row.innerHTML = '<input type="text" placeholder="What was done (optional)" aria-label="What was done">' +
+        '<button class="sm pri" type="button">Confirm fixed</button>' +
+        '<button class="sm" type="button">Keep open</button>';
+      var bs = row.querySelectorAll("button");
+      bs[1].addEventListener("click", function(){ drawIssues(card, inst); });
+      bs[0].addEventListener("click", function(){ clearIssue(x, row, bs[0], card, inst); });
+    });
+    box.appendChild(d);
+  });
+}
+
+function clearIssue(x, row, btn, card, inst){
+  var who = ($("#me").value || "").trim();
+  var old = row.querySelector(".note"); if (old) old.remove();
+  var msg = document.createElement("span"); msg.className = "note err";
+  if (!who){ msg.textContent = "Put your name in the box at the top first."; row.appendChild(msg); return; }
+  var noteText = (row.querySelector("input").value || "").trim();
+  btn.disabled = true;
+  req("issues?id=eq." + x.id + "&cleared_at=is.null", {
+    method: "PATCH",
+    headers: { "Prefer": "return=representation" },
+    body: JSON.stringify({ cleared_by: who, clear_note: noteText || null })
+  }).then(function(){
+    ISSUES = ISSUES.filter(function(y){ return y.id !== x.id; });
+    drawIssues(card, inst);
+    refreshBookings().catch(function(){});
+  }).catch(function(){
+    btn.disabled = false;
+    msg.textContent = "Could not clear the report. Try again."; row.appendChild(msg);
+  });
+}
+
+function reportIssue(inst, rp, card){
+  var who = ($("#me").value || "").trim();
+  var note = rp.querySelector(".note");
+  note.className = "note";
+  if (!who){ note.className = "note err"; note.textContent = "Put your name in the box at the top first."; return; }
+  var kind = rp.querySelector("select").value === "fault" ? "fault" : "warning";
+  var text = (rp.querySelector("textarea").value || "").trim();
+  if (!text){ note.className = "note err"; note.textContent = "Describe the problem first."; return; }
+  var btn = rp.querySelector("button.pri"); btn.disabled = true;
+  req("issues", {
+    method: "POST",
+    headers: { "Prefer": "return=representation" },
+    body: JSON.stringify({ instrument_id: inst.id, kind: kind, description: text, reported_by: who })
+  }).then(function(rows){
+    ISSUES.unshift(rows[0]);
+    rp.querySelector("textarea").value = "";
+    rp.hidden = true;
+    drawIssues(card, inst);
+  }).catch(function(){
+    note.className = "note err"; note.textContent = "Could not send the report. Try again.";
+  }).then(function(){ btn.disabled = false; });
+}
+
 function bookingsFor(id){
   return BOOKINGS.filter(function(b){ return b.instrument_id === id; }).slice(0, 6);
+}
+
+function manualsHtml(i){
+  var m = Array.isArray(i.manuals) ? i.manuals : [];
+  var links = m.map(function(x){
+    var u = safeUrl(x && x.url);
+    return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' +
+               esc((x && x.label) || "Manual") + "</a>" : "";
+  }).filter(Boolean);
+  return links.length ? '<div class="man"><span>Manual:</span>' + links.join("") + "</div>" : "";
 }
 
 function render(){
@@ -320,8 +465,10 @@ function render(){
         (i.plan ? '<div class="plan">' + esc(i.plan) + "</div>" : "") +
         '<div class="chips">' +
           (i.session_note ? '<span class="chip">Typical ' + esc(i.session_note) + "</span>" : "") +
-          (i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
+          ((i.tier || 1) >= 4 && i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
         "</div>" +
+        manualsHtml(i) +
+        '<div class="iss"></div>' +
         '<div class="bk"></div>';
 
       var bk = c.querySelector(".bk");
@@ -352,7 +499,27 @@ function render(){
       f.querySelector("button").addEventListener("click", function(){
         book(i, f, note, list, this);
       });
+
+      var rpBtn = document.createElement("button");
+      rpBtn.type = "button"; rpBtn.className = "linkbtn"; rpBtn.textContent = "Report a problem";
+      var rp = document.createElement("div");
+      rp.className = "rp"; rp.hidden = true;
+      rp.innerHTML =
+        '<div class="row"><select aria-label="Kind of problem">' +
+          '<option value="fault">Out of service: do not use</option>' +
+          '<option value="warning">Warning: usable with care</option></select></div>' +
+        '<textarea aria-label="What is wrong" placeholder="What is wrong?"></textarea>' +
+        '<div class="row"><button class="sm pri" type="button">Send report</button>' +
+        '<button class="sm" type="button">Cancel</button></div>' +
+        '<div class="note"></div>';
+      rpBtn.addEventListener("click", function(){ rp.hidden = !rp.hidden; });
+      rp.querySelector("button.pri").addEventListener("click", function(){ reportIssue(i, rp, c); });
+      rp.querySelectorAll("button")[1].addEventListener("click", function(){ rp.hidden = true; });
+      bk.appendChild(rpBtn);
+      bk.appendChild(rp);
+
       g.appendChild(c);
+      drawIssues(c, i);
     });
     host.appendChild(sec);
   });
@@ -416,6 +583,9 @@ function book(inst, f, note, list, btn){
     if (code === "23P01"){
       note.textContent = "Already booked by someone else for part of that time. Pick another slot.";
       refreshBookings();   // in place, so this message stays on screen
+    } else if (code === "P0001"){
+      note.textContent = "This instrument is out of service until its fault report is cleared.";
+      refreshBookings();
     } else if (code === "23514"){
       note.textContent = "That length is not valid.";
     } else {
@@ -538,6 +708,118 @@ $("#rcsv").addEventListener("click", function(){
   a.download = "instrument-usage-" + $("#rfrom").value + "-to-" + $("#rto").value + ".csv";
   a.click(); URL.revokeObjectURL(a.href);
 });
+/* ---------- records: full booking log and problem-report history ----------
+   Fetched in pages of 1000 rows, so the download is complete however long
+   the log grows. */
+function fetchAll(path){
+  var out = [], size = 1000;
+  function page(off){
+    return req(path + "&limit=" + size + "&offset=" + off).then(function(rows){
+      rows = rows || []; out = out.concat(rows);
+      return rows.length === size ? page(off + size) : out;
+    });
+  }
+  return page(0);
+}
+function fillInstrumentPicker(){
+  var s = $("#xinst"), keep = s.value;
+  s.innerHTML = '<option value="">All instruments</option>' + INSTRUMENTS.map(function(i){
+    return '<option value="' + esc(i.id) + '">' + esc(i.name) + "</option>"; }).join("");
+  s.value = keep;
+}
+function recFilter(col){
+  var f = "", a = $("#xfrom").value, b = $("#xto").value, i = $("#xinst").value;
+  if (a) f += "&" + col + "=gte." + encodeURIComponent(new Date(a + "T00:00").toISOString());
+  if (b) f += "&" + col + "=lte." + encodeURIComponent(new Date(b + "T23:59:59").toISOString());
+  if (i) f += "&instrument_id=eq." + encodeURIComponent(i);
+  return f;
+}
+function getBookingLog(){
+  return fetchAll("bookings?select=*" + recFilter("starts_at") + "&order=starts_at.asc,id.asc");
+}
+function getIssueLog(){
+  return fetchAll("issues?select=*" + recFilter("reported_at") + "&order=reported_at.asc,id.asc");
+}
+function instName(id){
+  for (var k = 0; k < INSTRUMENTS.length; k++) if (INSTRUMENTS[k].id === id) return INSTRUMENTS[k].name;
+  return id;
+}
+function stamp(iso){
+  if (!iso) return "";
+  var d = new Date(iso);
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " +
+         pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function csvCell(v){
+  v = String(v == null ? "" : v);
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;     // keep spreadsheets from running it as a formula
+  return '"' + v.replace(/"/g, '""') + '"';
+}
+function saveCsv(name, header, rows){
+  var csv = "\ufeff" + header.join(",") + "\n" +
+            rows.map(function(r){ return r.map(csvCell).join(","); }).join("\n");
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+}
+function recSuffix(){
+  return ($("#xinst").value ? "-" + $("#xinst").value : "") +
+         ($("#xfrom").value ? "-from-" + $("#xfrom").value : "") +
+         ($("#xto").value ? "-to-" + $("#xto").value : "");
+}
+var BOOKING_HEAD = ["booking_id","instrument","start","end","hours","booked_by","user_type",
+                    "organization","status","cancelled_by","booked_at"];
+function bookingRow(r){
+  return [r.id, instName(r.instrument_id), stamp(r.starts_at), stamp(r.ends_at),
+          hours(r.starts_at, r.ends_at).toFixed(2), r.booked_by, r.user_type, r.user_org || "",
+          r.status, r.cancelled_by || "", stamp(r.created_at)];
+}
+var ISSUE_HEAD = ["report_id","instrument","kind","description","reported_by","reported_at",
+                  "state","cleared_by","cleared_at","what_was_done"];
+function issueRow(r){
+  return [r.id, instName(r.instrument_id), r.kind === "fault" ? "out of service" : "warning",
+          r.description, r.reported_by, stamp(r.reported_at), r.cleared_at ? "cleared" : "open",
+          r.cleared_by || "", stamp(r.cleared_at), r.clear_note || ""];
+}
+function table(head, rows, limit){
+  var h = "<div class=tbl><table><thead><tr>" + head.map(function(x){
+    return "<th>" + esc(x.replace(/_/g, " ")) + "</th>"; }).join("") + "</tr></thead><tbody>";
+  rows.slice(0, limit).forEach(function(r){
+    h += "<tr>" + r.map(function(v){ return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>";
+  });
+  return h + "</tbody></table></div>";
+}
+function showRecords(){
+  var out = $("#xout");
+  out.innerHTML = '<p class="msg">Working…</p>';
+  Promise.all([getBookingLog(), getIssueLog()]).then(function(res){
+    var b = res[0].map(bookingRow), s = res[1].map(issueRow);
+    var openN = res[1].filter(function(r){ return !r.cleared_at; }).length;
+    var h = "<h3>Bookings: " + b.length + "</h3>";
+    h += b.length ? table(BOOKING_HEAD, b.slice().reverse(), 300) +
+         (b.length > 300 ? '<p class="msg">Showing the newest 300. The CSV has all ' + b.length + ".</p>" : "")
+       : '<p class="msg">No bookings match.</p>';
+    h += "<h3>Problem reports: " + s.length + " (" + openN + " open)</h3>";
+    h += s.length ? table(ISSUE_HEAD, s.slice().reverse(), 300) : '<p class="msg">No problem reports match.</p>';
+    out.innerHTML = h;
+  }).catch(function(){ out.innerHTML = '<p class="msg">Could not load the records.</p>'; });
+}
+function downloadLog(which, btn){
+  btn.disabled = true;
+  var get = which === "b" ? getBookingLog() : getIssueLog();
+  get.then(function(rows){
+    if (which === "b") saveCsv("bookings" + recSuffix() + ".csv", BOOKING_HEAD, rows.map(bookingRow));
+    else saveCsv("problem-reports" + recSuffix() + ".csv", ISSUE_HEAD, rows.map(issueRow));
+  }).catch(function(){ $("#xout").innerHTML = '<p class="msg">Could not download. Try again.</p>'; })
+    .then(function(){ btn.disabled = false; });
+}
+$("#recbtn").addEventListener("click", function(){ $("#recs").hidden = !$("#recs").hidden; });
+$("#xclose").addEventListener("click", function(){ $("#recs").hidden = true; });
+$("#xrun").addEventListener("click", showRecords);
+$("#xbcsv").addEventListener("click", function(){ downloadLog("b", this); });
+$("#xicsv").addEventListener("click", function(){ downloadLog("i", this); });
+
 $("#repbtn").addEventListener("click", function(){
   var r = $("#rep"); r.hidden = !r.hidden;
   if (!r.hidden && !$("#rfrom").value){

@@ -131,9 +131,36 @@ In Supabase, open **Table Editor → instruments**. It behaves like a spreadshee
 - **Add an instrument**: insert a row. Only `id`, `name` and `stage` are required. Use a
   `stage` that already exists so it lands in the right group.
 - **Retire one**: untick `active`. It disappears from the page but its history is kept.
-- **Change a tier, owner or description**: edit the cell.
+- **Change a tier, owner or description**: edit the cell. The owner shows on the page as
+  "Ask ..." only for tier 4 platforms.
+- **Add a manual link**: edit `manuals`, a list such as
+  `[{"label": "Operating manual (maker)", "url": "https://..."}]`. Only https links show.
+
+What the tiers mean (shown on the page too): 1 = lab induction is enough; 2 = training
+before first use; 3 = expensive, complex or hazardous, trained and signed-off users only;
+4 = integrated platform, talk to its owner first.
 
 No code and no redeploy. Refresh the page and it is there.
+
+## Problem reports
+
+Every instrument card has **Report a problem**. Pick **Out of service** (do not use) or
+**Warning** (usable with care) and describe it; the name at the top is recorded. An
+out-of-service instrument shows a red banner and cannot be booked until the report is
+cleared; the database refuses the booking even if the page is out of date. A warning shows
+an amber banner and booking stays open.
+
+Once it is fixed, anyone signed in presses **Mark fixed**, optionally says what was done,
+and confirms. Their name and the time are recorded. Reports are never edited or deleted.
+
+## Records and downloads
+
+Press **Records**. Pick a date range and an instrument, or leave them empty for
+everything, then **Show**, **Download bookings CSV** (every booking, cancelled ones
+included, with who cancelled) or **Download problem reports CSV** (every report with who
+cleared it and when). Downloads fetch the full log however long it gets. Anyone signed in
+with the lab account can use this. The lab head can also export the `bookings` and
+`issues` tables from the Supabase **Table Editor**.
 
 ## Usage report
 

@@ -12,6 +12,11 @@
 --             cancelling touches.
 -- 2026-12-14  Moved to GitHub Pages behind one shared lab sign-in: every
 --             table now answers only to signed-in users; visitors get nothing.
+-- 2026-12-15  Manual links on instruments (instruments.manuals). Fault and
+--             warning reports (issues table): anyone signed in can report or
+--             clear one, nobody can edit or delete it afterwards, and an open
+--             fault stops new bookings on that instrument. Owners are shown on
+--             the page only for tier 4 platforms.
 
 create extension if not exists btree_gist;
 
@@ -102,6 +107,92 @@ grant select on instruments to authenticated;
 grant select, insert on bookings to authenticated;
 grant update (status, cancelled_by) on bookings to authenticated;
 grant usage on sequence bookings_id_seq to authenticated;
+
+-- ------------------------------------------------------------------
+-- Manual links and fault / warning reports (added 2026-12-15).
+--   instruments.manuals  list of {"label": ..., "url": "https://..."} shown
+--                        on the card. Only https links are displayed.
+--   issues               one row per report. kind 'fault' = out of service,
+--                        'warning' = usable with care. Clearing fills in
+--                        cleared_by, clear_note and cleared_at; the report
+--                        itself is never edited or deleted, so the history
+--                        can be downloaded later as a complete record.
+-- ------------------------------------------------------------------
+alter table instruments add column if not exists manuals jsonb not null default '[]'::jsonb;
+
+create table if not exists issues (
+  id            bigserial primary key,
+  instrument_id text not null references instruments(id) on delete cascade,
+  kind          text not null,
+  description   text not null,
+  reported_by   text not null,
+  reported_at   timestamptz not null default now(),
+  cleared_at    timestamptz,
+  cleared_by    text,
+  clear_note    text,
+  constraint kind_valid       check (kind in ('fault','warning')),
+  constraint description_set  check (length(btrim(description)) > 0),
+  constraint reporter_set     check (length(btrim(reported_by)) > 0)
+);
+create index if not exists issues_open on issues (instrument_id) where cleared_at is null;
+create index if not exists issues_time on issues (reported_at);
+
+create or replace function public.issues_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    new.reported_at := now();
+    new.cleared_at  := null;
+    new.cleared_by  := null;
+    new.clear_note  := null;
+  else
+    if old.cleared_at is not null then
+      raise exception 'This report was already cleared.' using errcode = 'P0001';
+    end if;
+    if new.cleared_by is null or btrim(new.cleared_by) = '' then
+      raise exception 'Type your name to clear a report.' using errcode = 'P0001';
+    end if;
+    new.id := old.id; new.instrument_id := old.instrument_id; new.kind := old.kind;
+    new.description := old.description; new.reported_by := old.reported_by;
+    new.reported_at := old.reported_at;
+    new.cleared_at  := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists issues_guard on issues;
+create trigger issues_guard before insert or update on issues
+  for each row execute function public.issues_guard();
+
+create or replace function public.bookings_fault_block() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.status = 'active' and exists (
+       select 1 from public.issues i
+        where i.instrument_id = new.instrument_id
+          and i.kind = 'fault' and i.cleared_at is null) then
+    raise exception 'This instrument is out of service until its fault report is cleared.'
+      using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists bookings_fault_block on bookings;
+create trigger bookings_fault_block before insert on bookings
+  for each row execute function public.bookings_fault_block();
+
+alter table issues enable row level security;
+drop policy if exists read_issues  on issues;
+drop policy if exists make_issues  on issues;
+drop policy if exists clear_issues on issues;
+create policy read_issues  on issues for select to authenticated using (true);
+create policy make_issues  on issues for insert to authenticated with check (cleared_at is null);
+create policy clear_issues on issues for update to authenticated using (cleared_at is null) with check (true);
+
+revoke all on issues from anon, authenticated;
+revoke all on sequence issues_id_seq from anon, authenticated;
+grant select, insert on issues to authenticated;
+grant update (cleared_by, clear_note) on issues to authenticated;
+grant usage on sequence issues_id_seq to authenticated;
+revoke all on function public.issues_guard(), public.bookings_fault_block() from public, anon, authenticated;
 
 -- ------------------------------------------------------------------
 -- Instrument list. Edit these rows in the Supabase Table Editor later:
