@@ -466,7 +466,7 @@ function render(){
         (i.plan ? '<div class="plan">' + esc(i.plan) + "</div>" : "") +
         '<div class="chips">' +
           (i.session_note ? '<span class="chip">Typical ' + esc(i.session_note) + "</span>" : "") +
-          ((i.tier || 1) >= 4 && i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
+          (i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
         "</div>" +
         manualsHtml(i) +
         '<div class="iss"></div>' +
