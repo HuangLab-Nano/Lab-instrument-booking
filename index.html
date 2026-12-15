@@ -428,9 +428,11 @@ function instName(id){
   return "";
 }
 function parentName(b){
+  var p = (b.purpose || "").replace(/^Booked with /, "");
+  if (p) return p;
   for (var k = 0; k < BOOKINGS.length; k++)
     if (BOOKINGS[k].id === b.parent_id) return instName(BOOKINGS[k].instrument_id);
-  return (b.purpose || "").replace(/^Booked with /, "");
+  return "";
 }
 
 function bookingsFor(id){
