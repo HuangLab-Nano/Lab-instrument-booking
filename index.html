@@ -423,6 +423,16 @@ function reportIssue(inst, rp, card){
   }).then(function(){ btn.disabled = false; });
 }
 
+function instName(id){
+  for (var k = 0; k < INSTRUMENTS.length; k++) if (INSTRUMENTS[k].id === id) return INSTRUMENTS[k].name;
+  return "";
+}
+function parentName(b){
+  for (var k = 0; k < BOOKINGS.length; k++)
+    if (BOOKINGS[k].id === b.parent_id) return instName(BOOKINGS[k].instrument_id);
+  return (b.purpose || "").replace(/^Booked with /, "");
+}
+
 function bookingsFor(id){
   return BOOKINGS.filter(function(b){ return b.instrument_id === id; }).slice(0, 6);
 }
@@ -467,6 +477,7 @@ function render(){
         '<div class="chips">' +
           (i.session_note ? '<span class="chip">Typical ' + esc(i.session_note) + "</span>" : "") +
           (i.owner ? '<span class="chip own">Ask ' + esc(i.owner) + "</span>" : "") +
+          (i.books_with ? '<span class="chip">Also books the ' + esc(instName(i.books_with)) + "</span>" : "") +
         "</div>" +
         manualsHtml(i) +
         '<div class="iss"></div>' +
@@ -538,8 +549,9 @@ function drawSlots(list, inst){
     row.className = "slot" + (isMine ? " mine" : "");
     row.innerHTML = '<span class="when">' + esc(fmtRange(x.starts_at, x.ends_at)) + "</span>" +
                     '<span class="who">' + esc(x.booked_by) +
-                    (x.user_type === "external" && x.user_org ? " · " + esc(x.user_org) : "") + "</span>";
-    if (isMine){
+                    (x.user_type === "external" && x.user_org ? " · " + esc(x.user_org) : "") +
+                    (x.parent_id ? " · with " + esc(parentName(x)) : "") + "</span>";
+    if (isMine && !x.parent_id){
       var btn = document.createElement("button");
       btn.className = "sm"; btn.type = "button"; btn.textContent = "Cancel";
       btn.addEventListener("click", function(){ cancel(x, inst, list, btn); });
@@ -576,7 +588,9 @@ function book(inst, f, note, list, btn){
     BOOKINGS.sort(function(a,b){ return a.starts_at < b.starts_at ? -1 : 1; });
     drawSlots(list, inst);
     note.className = "note ok";
-    note.textContent = "Booked " + fmtRange(rows[0].starts_at, rows[0].ends_at) + ".";
+    note.textContent = "Booked " + fmtRange(rows[0].starts_at, rows[0].ends_at) + "." +
+      (inst.books_with ? " The " + instName(inst.books_with) + " is booked for the same time." : "");
+    if (inst.books_with) refreshBookings();
     try { localStorage.setItem("hl-name", who); } catch(err){}
   }).catch(function(err){
     note.className = "note err";
@@ -585,7 +599,8 @@ function book(inst, f, note, list, btn){
       note.textContent = "Already booked by someone else for part of that time. Pick another slot.";
       refreshBookings();   // in place, so this message stays on screen
     } else if (code === "P0001"){
-      note.textContent = "This instrument is out of service until its fault report is cleared.";
+      note.textContent = (err.body && err.body.message) ||
+        "This instrument is out of service until its fault report is cleared.";
       refreshBookings();
     } else if (code === "23514"){
       note.textContent = "That length is not valid.";
@@ -602,8 +617,9 @@ function cancel(bk, inst, list, btn){
     method: "PATCH",
     body: JSON.stringify({ status: "cancelled", cancelled_by: who })
   }).then(function(){
-    BOOKINGS = BOOKINGS.filter(function(x){ return x.id !== bk.id; });
+    BOOKINGS = BOOKINGS.filter(function(x){ return x.id !== bk.id && x.parent_id !== bk.id; });
     drawSlots(list, inst);
+    if (inst.books_with) refreshBookings();
   }).catch(function(){
     btn.disabled = false;
     alert("Could not cancel. Try again.");

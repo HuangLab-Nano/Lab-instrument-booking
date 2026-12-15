@@ -17,6 +17,10 @@
 --             clear one, nobody can edit or delete it afterwards, and an open
 --             fault stops new bookings on that instrument. Owners are shown on
 --             the page only for tier 4 platforms.
+-- 2026-12-15  Co-booking: instruments.books_with and bookings.parent_id.
+--             Booking an instrument that needs another one books both at
+--             once; the linked booking is cancelled with its parent.
+--             Owners are shown on the page for any instrument that has one.
 
 create extension if not exists btree_gist;
 
@@ -193,6 +197,92 @@ grant select, insert on issues to authenticated;
 grant update (cleared_by, clear_note) on issues to authenticated;
 grant usage on sequence issues_id_seq to authenticated;
 revoke all on function public.issues_guard(), public.bookings_fault_block() from public, anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Co-booking (added 2026-12-15). Some instruments only work together
+-- with another one (the lifetime module, CW lasers and trap-depth stage
+-- all run through the Horiba spectrofluorometer). instruments.books_with
+-- names that instrument; booking the first one books it too, for the same
+-- time, in the same transaction, so either both bookings are saved or
+-- neither is. The linked booking carries parent_id; it is cancelled with
+-- its parent and cannot be cancelled on its own. Bookings cannot be
+-- edited (only status and cancelled_by are writable), so there is no
+-- edit case to follow.
+-- ------------------------------------------------------------------
+alter table instruments add column if not exists books_with text references instruments(id) on delete set null;
+alter table bookings add column if not exists parent_id bigint references bookings(id) on delete cascade;
+create index if not exists bookings_parent on bookings (parent_id) where parent_id is not null;
+
+create or replace function public.bookings_link_guard() returns trigger
+language plpgsql set search_path = '' as $$
+declare pname text;
+begin
+  if tg_op = 'INSERT' then
+    -- only the co-booking trigger itself may set parent_id
+    if pg_trigger_depth() = 1 then new.parent_id := null; end if;
+    return new;
+  end if;
+  new.parent_id := old.parent_id;
+  if old.parent_id is not null and old.status = 'active' and new.status = 'cancelled'
+     and pg_trigger_depth() = 1 then
+    select i.name into pname from public.bookings p join public.instruments i on i.id = p.instrument_id
+     where p.id = old.parent_id;
+    raise exception 'This booking was made together with a % booking. Cancel that booking and this one is cancelled with it.', coalesce(pname, 'linked')
+      using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+create or replace function public.bookings_cobook() returns trigger
+language plpgsql set search_path = '' as $$
+declare req text; req_name text; own_name text; c record;
+begin
+  if new.status <> 'active' or new.parent_id is not null then return null; end if;
+  select i.books_with, i.name into req, own_name from public.instruments i where i.id = new.instrument_id;
+  if req is null then return null; end if;
+  select i.name || coalesce(' (' || nullif(i.vendor_model, '') || ')', '') into req_name
+    from public.instruments i where i.id = req;
+  if exists (select 1 from public.issues s where s.instrument_id = req and s.kind = 'fault' and s.cleared_at is null) then
+    raise exception 'This instrument needs the %, which is out of service until its fault report is cleared.', req_name
+      using errcode = 'P0001';
+  end if;
+  select b.booked_by, b.starts_at, b.ends_at into c from public.bookings b
+   where b.instrument_id = req and b.status = 'active'
+     and tstzrange(b.starts_at, b.ends_at, '[)') && tstzrange(new.starts_at, new.ends_at, '[)')
+   order by b.starts_at limit 1;
+  if found then
+    raise exception 'This instrument needs the %, which % has booked from % to %. Pick another slot.',
+      req_name, c.booked_by,
+      to_char(c.starts_at at time zone 'America/Toronto', 'Mon FMDD HH24:MI'),
+      to_char(c.ends_at at time zone 'America/Toronto', 'Mon FMDD HH24:MI')
+      using errcode = 'P0001';
+  end if;
+  insert into public.bookings (instrument_id, starts_at, ends_at, booked_by, purpose, user_type, user_org, parent_id)
+  values (req, new.starts_at, new.ends_at, new.booked_by, 'Booked with ' || own_name, new.user_type, new.user_org, new.id);
+  return null;
+end $$;
+
+create or replace function public.bookings_cascade_cancel() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.status = 'active' and new.status = 'cancelled' then
+    update public.bookings set status = 'cancelled', cancelled_by = new.cancelled_by
+     where parent_id = new.id and status = 'active';
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists bookings_link_guard on bookings;
+create trigger bookings_link_guard before insert or update on bookings
+  for each row execute function public.bookings_link_guard();
+drop trigger if exists bookings_cobook on bookings;
+create trigger bookings_cobook after insert on bookings
+  for each row execute function public.bookings_cobook();
+drop trigger if exists bookings_cascade_cancel on bookings;
+create trigger bookings_cascade_cancel after update of status on bookings
+  for each row execute function public.bookings_cascade_cancel();
+
+revoke all on function public.bookings_link_guard(), public.bookings_cobook(), public.bookings_cascade_cancel() from public, anon, authenticated;
 
 -- ------------------------------------------------------------------
 -- Instrument list. Edit these rows in the Supabase Table Editor later:
