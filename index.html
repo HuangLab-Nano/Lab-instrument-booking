@@ -120,8 +120,11 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 @media (max-width:520px){.form{grid-template-columns:1fr}}
 .mustbook{border:1px solid var(--hz);background:var(--hzbg);border-radius:9px;padding:10px 14px;margin:4px 0 0}
 .mustbook b{color:var(--hz)}
-.mustbook ul{margin:6px 0 0;padding-left:20px;columns:2;column-gap:28px;font-size:17px}
-@media (max-width:640px){.mustbook ul{columns:1}}
+.mustbook ul{margin:6px 0 0;padding-left:20px;font-size:17px;line-height:1.55}
+.mustbook a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--hz);text-underline-offset:3px}
+.mustbook a:hover{color:var(--hz)}
+.card{scroll-margin-top:96px}
+.card.flash{outline:3px solid var(--hz);outline-offset:2px;transition:outline-color .3s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -134,15 +137,15 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
  <div class="mustbook" role="note">
   <b>Booking is strictly MANDATORY for these instruments:</b>
   <ul>
-   <li>1700C Tube Furnace</li>
-   <li>2 Zone 1200C Tube Furnace</li>
-   <li>Microwave reactor</li>
-   <li>BET surface area and porosity analyser</li>
-   <li>DLS and zeta potential</li>
-   <li>Steady-state spectrofluorometer</li>
-   <li>Luminescence lifetime module</li>
-   <li>NIR-II spectrometer</li>
-   <li>NIR-II imaging camera</li>
+   <li><a href="#c-tube-furnace" data-goto="tube-furnace">1700C Tube Furnace</a></li>
+   <li><a href="#c-tube-furnace-2z" data-goto="tube-furnace-2z">2 Zone 1200C Tube Furnace</a></li>
+   <li><a href="#c-microwave" data-goto="microwave">Microwave reactor</a></li>
+   <li><a href="#c-bet" data-goto="bet">BET surface area and porosity analyser</a></li>
+   <li><a href="#c-dls" data-goto="dls">DLS and zeta potential</a></li>
+   <li><a href="#c-fluoromax" data-goto="fluoromax">Steady-state spectrofluorometer</a></li>
+   <li><a href="#c-deltatime" data-goto="deltatime">Luminescence lifetime module</a></li>
+   <li><a href="#c-avaspec" data-goto="avaspec">NIR-II spectrometer</a></li>
+   <li><a href="#c-nirvana" data-goto="nirvana">NIR-II imaging camera</a></li>
   </ul>
  </div>
 </header>
@@ -339,6 +342,7 @@ function load(){
     INSTRUMENTS = res[0] || []; BOOKINGS = res[1] || []; ISSUES = res[2] || [];
     render();
     fillInstrumentPicker();
+    gotoPending();
     $("#status").textContent = "";
   });
 }
@@ -921,6 +925,39 @@ $("#me").addEventListener("input", function(){
     var list = card && card.querySelector(".slots");
     if (list) drawSlots(list, i);
   });
+});
+
+/* Header links: jump to an instrument's card. If the cards are not shown yet
+   (signed out), remember the choice and jump there once they load. */
+var PENDING = null;
+try { var h0 = (location.hash || "").replace(/^#c-/, ""); if (/^[a-z0-9-]+$/.test(h0)) PENDING = h0; } catch(e){}
+function gotoCard(id){
+  var el = document.getElementById("c-" + id);
+  if (!el) return false;
+  if (el.hidden && $("#q").value){ $("#q").value = ""; filter(); }
+  el.scrollIntoView({behavior: "smooth", block: "start"});
+  el.classList.add("flash");
+  setTimeout(function(){ el.classList.remove("flash"); }, 2200);
+  try { history.replaceState(null, "", "#c-" + id); } catch(e){}
+  return true;
+}
+function gotoPending(){
+  if (!PENDING) return;
+  var id = PENDING; PENDING = null;
+  setTimeout(function(){ gotoCard(id); }, 50);
+}
+document.addEventListener("click", function(ev){
+  var a = ev.target.closest && ev.target.closest("a[data-goto]");
+  if (!a) return;
+  ev.preventDefault();
+  var id = a.getAttribute("data-goto");
+  if (!$("#app").hidden && gotoCard(id)) return;
+  PENDING = id;
+  if (!$("#login").hidden){
+    var n = $("#lnote"); n.className = "note";
+    n.textContent = "Sign in first. The page will then take you to " + a.textContent + ".";
+    ($("#lemail").value ? $("#lpw") : $("#lemail")).focus();
+  }
 });
 
 function showLogin(){
