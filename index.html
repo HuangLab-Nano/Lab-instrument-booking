@@ -439,12 +439,56 @@ function bookingsFor(id){
   return BOOKINGS.filter(function(b){ return b.instrument_id === id; }).slice(0, 6);
 }
 
+/* Lab-only files (manuals, SOPs) sit in a private Supabase Storage bucket.
+   A link carries the file name; clicking it asks Supabase for a signed link
+   that works for 5 minutes, using the lab sign-in, and opens that. */
+var MAN_BUCKET = "manuals";
+function safePath(p){ return /^[A-Za-z0-9._-]+\.pdf$/.test(String(p || "")) ? p : ""; }
+function openManual(path, label){
+  var w = window.open("", "_blank");
+  if (w) { try { w.opener = null; w.document.title = label || "Manual";
+                 w.document.body.textContent = "Opening " + (label || "manual") + "…"; } catch(e){} }
+  function go(retried){
+    return ensureToken().then(function(){
+      return fetch(BASE + "/storage/v1/object/sign/" + MAN_BUCKET + "/" + encodeURIComponent(path), {
+        method: "POST",
+        headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json",
+                   "Authorization": "Bearer " + SESSION.access_token },
+        body: JSON.stringify({ expiresIn: 300 })
+      });
+    }).then(function(r){
+      if (r.status === 401 && !retried) return refreshSession().then(function(){ return go(true); });
+      return r.json().then(function(j){
+        var rel = j && (j.signedURL || j.signedUrl);
+        if (!r.ok || !rel) throw new Error("sign failed");
+        return BASE + "/storage/v1" + rel;
+      });
+    });
+  }
+  go(false).then(function(url){
+    if (w) w.location.href = url; else window.location.href = url;
+  }).catch(function(err){
+    if (w) w.close();
+    if (err && err.message === NEED_LOGIN) showLogin();
+    else alert("Could not open this file. Try again.");
+  });
+}
+document.addEventListener("click", function(e){
+  var a = e.target && e.target.closest ? e.target.closest("a[data-manpath]") : null;
+  if (!a) return;
+  e.preventDefault();
+  openManual(a.getAttribute("data-manpath"), a.textContent);
+});
+
 function manualsHtml(i){
   var m = Array.isArray(i.manuals) ? i.manuals : [];
   var links = m.map(function(x){
+    var label = esc((x && x.label) || "Manual");
+    var p = safePath(x && x.path);
+    if (p) return '<a href="#" data-manpath="' + esc(p) + '">' + label + "</a>";
     var u = safeUrl(x && x.url);
     return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' +
-               esc((x && x.label) || "Manual") + "</a>" : "";
+               label + "</a>" : "";
   }).filter(Boolean);
   return links.length ? '<div class="man"><span>Manual:</span>' + links.join("") + "</div>" : "";
 }
