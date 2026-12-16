@@ -954,7 +954,7 @@ document.addEventListener("click", function(ev){
   if (!$("#app").hidden && gotoCard(id)) return;
   PENDING = id;
   if (!$("#login").hidden){
-    var n = $("#lnote"); n.className = "note";
+    var n = $("#lnote"); n.className = "note ok";
     n.textContent = "Sign in first. The page will then take you to " + a.textContent + ".";
     ($("#lemail").value ? $("#lpw") : $("#lemail")).focus();
   }
