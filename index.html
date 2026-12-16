@@ -118,6 +118,10 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 #repout{overflow-x:auto}
 [hidden]{display:none!important}
 @media (max-width:520px){.form{grid-template-columns:1fr}}
+.mustbook{border:1px solid var(--hz);background:var(--hzbg);border-radius:9px;padding:10px 14px;margin:4px 0 0}
+.mustbook b{color:var(--hz)}
+.mustbook ul{margin:6px 0 0;padding-left:20px;columns:2;column-gap:28px;font-size:17px}
+@media (max-width:640px){.mustbook ul{columns:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -127,6 +131,20 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 <header>
  <p class="eyebrow">NanoBioPhotonics · MSE · University of Toronto</p>
  <h1>Instrument Booking</h1>
+ <div class="mustbook" role="note">
+  <b>Booking is required for these instruments:</b>
+  <ul>
+   <li>1700C Tube Furnace</li>
+   <li>2 Zone 1200C Tube Furnace</li>
+   <li>Microwave reactor</li>
+   <li>BET surface area and porosity analyser</li>
+   <li>DLS and zeta potential</li>
+   <li>Steady-state spectrofluorometer</li>
+   <li>Luminescence lifetime module</li>
+   <li>NIR-II spectrometer</li>
+   <li>NIR-II imaging camera</li>
+  </ul>
+ </div>
 </header>
 
 <div id="setup" class="banner" hidden>
