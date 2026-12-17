@@ -136,7 +136,7 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 <header>
  <p class="eyebrow">NanoBioPhotonics · MSE · University of Toronto</p>
  <h1>Instrument Booking</h1>
- <div class="mustbook" role="note">
+ <div class="mustbook" id="mustbook" role="note" hidden>
   <b>Booking is strictly MANDATORY for these instruments:</b>
   <ul>
    <li><a href="#c-tube-furnace" data-goto="tube-furnace">1700C Tube Furnace</a></li>
@@ -929,8 +929,8 @@ $("#me").addEventListener("input", function(){
   });
 });
 
-/* Header links: jump to an instrument's card. If the cards are not shown yet
-   (signed out), remember the choice and jump there once they load. */
+/* Header links (shown only when signed in): jump to an instrument's card.
+   A #c-<id> address opened while signed out jumps there after sign-in. */
 var PENDING = null;
 try { var h0 = (location.hash || "").replace(/^#c-/, ""); if (/^[a-z0-9-]+$/.test(h0)) PENDING = h0; } catch(e){}
 function gotoCard(id){
@@ -955,20 +955,17 @@ document.addEventListener("click", function(ev){
   var id = a.getAttribute("data-goto");
   if (!$("#app").hidden && gotoCard(id)) return;
   PENDING = id;
-  if (!$("#login").hidden){
-    var n = $("#lnote"); n.className = "note ok";
-    n.textContent = "Sign in first. The page will then take you to " + a.textContent + ".";
-    ($("#lemail").value ? $("#lpw") : $("#lemail")).focus();
-  }
 });
 
 function showLogin(){
   $("#app").hidden = true; $("#login").hidden = false;
+  $("#mustbook").hidden = true;
   $("#status").textContent = "";
   setTimeout(function(){ ($("#lemail").value ? $("#lpw") : $("#lemail")).focus(); }, 0);
 }
 function showApp(){
   $("#login").hidden = true; $("#app").hidden = false;
+  $("#mustbook").hidden = false;
   $("#status").textContent = "Loading…";
   load().catch(function(err){
     if (err && err.message === NEED_LOGIN) return;
